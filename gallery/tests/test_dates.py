@@ -163,3 +163,14 @@ def test_photos_local_is_announced_for_an_iphone_shortcut_even_without_sharing(t
     assert not auth.announce_wanted(con)
     con.execute("""INSERT INTO settings VALUES ('shortcut_tokens', '{"abc": "iphone"}')""")
     assert auth.announce_wanted(con)
+
+
+def test_telegram_only_dates_come_from_the_name_then_the_google_year():
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import cloud_seed
+    up = "2026-01-02T03:04:05"
+    years = {"346.jpg": "2017"}
+    assert cloud_seed.guess_date("IMG-20180429-WA0002.jpeg", up, years) == "2018-04-29T12:00:00"
+    assert cloud_seed.guess_date("346.JPG", up, years) == "2017-07-01T12:00:00"
+    assert cloud_seed.guess_date("moments.jpg", up, years) == up
