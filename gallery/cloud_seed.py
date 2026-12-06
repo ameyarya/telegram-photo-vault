@@ -75,8 +75,14 @@ def date_from_neighbours(con):
     known = con.execute("""SELECT msg_id, substr(taken_at, 1, 4) FROM media WHERE msg_id IS NOT NULL AND mtime = 0
                            AND date_src IN ('exif', 'user') ORDER BY msg_id""").fetchall()
     ids = [k[0] for k in known]
+    twin = {r[0].lower(): r[1] for r in con.execute(
+        "SELECT path, taken_at FROM media WHERE mtime = 0 AND date_src IN ('exif', 'user')")}
     new = {}
-    for r in con.execute("SELECT id, msg_id FROM media WHERE mtime = 0 AND date_src = 'file' AND msg_id IS NOT NULL").fetchall():
+    for r in con.execute("SELECT id, msg_id, path FROM media WHERE mtime = 0 AND date_src = 'file' AND msg_id IS NOT NULL").fetchall():
+        copy_of = re.sub(r" \(\d+\)(?=\.[^./]+$)", "", r[2]).lower()      # "photo (2).jpg" is a copy of "photo.jpg"
+        if copy_of != r[2].lower() and copy_of in twin:
+            new[r[0]] = twin[copy_of]
+            continue
         i = bisect.bisect(ids, r[1])
         if 0 < i < len(known) and known[i - 1][1] == known[i][1] and known[i][1] < "2026":
             new[r[0]] = f"{known[i][1]}-07-01T12:00:00"
