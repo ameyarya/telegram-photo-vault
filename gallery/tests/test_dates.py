@@ -174,3 +174,20 @@ def test_telegram_only_dates_come_from_the_name_then_the_google_year():
     assert cloud_seed.guess_date("IMG-20180429-WA0002.jpeg", up, years) == "2018-04-29T12:00:00"
     assert cloud_seed.guess_date("346.JPG", up, years) == "2017-07-01T12:00:00"
     assert cloud_seed.guess_date("moments.jpg", up, years) == up
+
+
+def test_undated_telegram_only_file_takes_the_year_of_its_upload_neighbours():
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import cloud_seed
+    con = sqlite3.connect(":memory:")
+    con.row_factory = sqlite3.Row
+    con.executescript("""CREATE TABLE media (id INTEGER PRIMARY KEY, taken_at TEXT, date_src TEXT, mtime REAL, msg_id INTEGER, live_of INTEGER);
+        CREATE TABLE date_fixes (media_id INTEGER PRIMARY KEY, orig_taken_at TEXT, orig_src TEXT, fixed_at TEXT);
+        CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
+        INSERT INTO media(id,taken_at,date_src,mtime,msg_id) VALUES (1,'2017-03-04T10:00:00','exif',0,10),
+          (2,'2026-10-23T21:00:00','file',0,11), (3,'2017-09-09T10:00:00','user',0,12),
+          (4,'2026-10-23T21:00:00','file',0,50), (5,'2019-01-01T00:00:00','exif',0,60);""")
+    assert cloud_seed.date_from_neighbours(con) == 1
+    assert con.execute("SELECT taken_at FROM media WHERE id=2").fetchone()[0] == "2017-07-01T12:00:00"
+    assert con.execute("SELECT taken_at FROM media WHERE id=4").fetchone()[0].startswith("2026")   # neighbours disagree

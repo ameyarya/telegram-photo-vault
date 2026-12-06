@@ -67,6 +67,22 @@ def guess_date(name, uploaded, years):
     return date_from_name(name, uploaded) or (f"{year}-07-01T12:00:00" if year else uploaded)
 
 
+def date_from_neighbours(con):
+    """Files still dated by their upload day, but sitting between two files (in upload order) of the same year, were in
+    the same Google Photos folder: give them that year (1 July). Returns how many."""
+    import bisect
+    from dates import apply
+    known = con.execute("""SELECT msg_id, substr(taken_at, 1, 4) FROM media WHERE msg_id IS NOT NULL AND mtime = 0
+                           AND date_src IN ('exif', 'user') ORDER BY msg_id""").fetchall()
+    ids = [k[0] for k in known]
+    new = {}
+    for r in con.execute("SELECT id, msg_id FROM media WHERE mtime = 0 AND date_src = 'file' AND msg_id IS NOT NULL").fetchall():
+        i = bisect.bisect(ids, r[1])
+        if 0 < i < len(known) and known[i - 1][1] == known[i][1] and known[i][1] < "2026":
+            new[r[0]] = f"{known[i][1]}-07-01T12:00:00"
+    return apply(con, new)
+
+
 def exif_of(path):
     out = subprocess.run(["exiftool", "-j", "-fast", "-api", "QuickTimeUTC", "-d", "%Y-%m-%dT%H:%M:%S",
                           "-DateTimeOriginal", "-CreationDate", "-CreateDate", "-MediaCreateDate", "-ImageWidth#",
@@ -177,4 +193,11 @@ async def run(client, cfg, stop=None):
             else:
                 added += 1
         log(f"{min(i + BATCH, len(pending)):,}/{len(pending):,} done")
+    con = connect(timeout=120)
+    try:
+        n = date_from_neighbours(con)
+    finally:
+        con.close()
+    if n:
+        log(f"{n:,} files dated by the year of the files uploaded next to them")
     return added
